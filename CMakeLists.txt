@@ -10,8 +10,11 @@ add_commonlibsse_plugin(${PROJECT_NAME}
     VERSION ${PROJECT_VERSION}
     SOURCES src/main.cpp)
 
+# Library headers need this set-up header included first in every source file
+target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
+
 # SKSE Menu Framework developer files live in /extern
-target_include_directories(${PROJECT_NAME} PRIVATE extern)
+target_include_directories(${PROJECT_NAME} PRIVATE extern src)
 file(GLOB MENU_LIBS "${CMAKE_SOURCE_DIR}/extern/*.lib")
 if(MENU_LIBS)
     target_link_libraries(${PROJECT_NAME} PRIVATE ${MENU_LIBS})
