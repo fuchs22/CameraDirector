@@ -18,25 +18,38 @@ jobs:
             exit 1
           }
 
-      - name: Write vcpkg registry config (latest baseline)
+      - name: Write vcpkg registry config (latest baselines)
         shell: pwsh
         run: |
-          $hash = (git ls-remote https://gitlab.com/colorglass/vcpkg-colorglass HEAD).Split()[0]
+          $mainHash = (git ls-remote https://github.com/microsoft/vcpkg HEAD).Split()[0]
+          $skyrimHash = (git ls-remote https://gitlab.com/colorglass/vcpkg-colorglass HEAD).Split()[0]
           $json = @{
+            "default-registry" = @{
+              kind = "git"
+              repository = "https://github.com/microsoft/vcpkg"
+              baseline = $mainHash
+            }
             registries = @(@{
               kind = "git"
               repository = "https://gitlab.com/colorglass/vcpkg-colorglass"
-              baseline = $hash
+              baseline = $skyrimHash
               packages = @("commonlibsse-ng-flatrim", "commonlibsse-ng-ae", "commonlibsse-ng-se", "commonlibsse-ng-vr", "commonlibsse-ng")
             })
           } | ConvertTo-Json -Depth 5
           Set-Content -Path vcpkg-configuration.json -Value $json
+          Get-Content vcpkg-configuration.json
 
       - name: Set up vcpkg
         shell: pwsh
         run: |
-          git clone https://github.com/microsoft/vcpkg C:\vcpkg
-          C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+          $dir = Join-Path $env:RUNNER_TEMP "vcpkg"
+          git clone https://github.com/microsoft/vcpkg $dir
+          & "$dir\bootstrap-vcpkg.bat" -disableMetrics
+          "VCPKG_ROOT=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install Ninja
+        shell: pwsh
+        run: choco install ninja -y --no-progress
 
       - uses: ilammy/msvc-dev-cmd@v1
 
@@ -44,7 +57,7 @@ jobs:
         shell: pwsh
         run: >
           cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+          "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
           -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           -DVCPKG_HOST_TRIPLET=x64-windows-static-md
 
