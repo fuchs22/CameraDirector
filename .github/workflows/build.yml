@@ -1,0 +1,64 @@
+name: Build plugin
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the menu framework header was uploaded
+        shell: pwsh
+        run: |
+          if (-not (Test-Path extern/SKSEMenuFramework.h)) {
+            Write-Error "extern/SKSEMenuFramework.h is missing. Upload it into the extern folder."
+            exit 1
+          }
+
+      - name: Write vcpkg registry config (latest baseline)
+        shell: pwsh
+        run: |
+          $hash = (git ls-remote https://gitlab.com/colorglass/vcpkg-colorglass HEAD).Split()[0]
+          $json = @{
+            registries = @(@{
+              kind = "git"
+              repository = "https://gitlab.com/colorglass/vcpkg-colorglass"
+              baseline = $hash
+              packages = @("commonlibsse-ng-flatrim", "commonlibsse-ng-ae", "commonlibsse-ng-se", "commonlibsse-ng-vr", "commonlibsse-ng")
+            })
+          } | ConvertTo-Json -Depth 5
+          Set-Content -Path vcpkg-configuration.json -Value $json
+
+      - name: Set up vcpkg
+        shell: pwsh
+        run: |
+          git clone https://github.com/microsoft/vcpkg C:\vcpkg
+          C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure
+        shell: pwsh
+        run: >
+          cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+          -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          -DVCPKG_HOST_TRIPLET=x64-windows-static-md
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build
+
+      - name: Collect DLL
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out/SKSE/Plugins | Out-Null
+          Get-ChildItem -Path build -Recurse -Filter CameraDirector.dll | Copy-Item -Destination out/SKSE/Plugins
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CameraDirector
+          path: out
